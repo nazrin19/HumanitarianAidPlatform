@@ -230,7 +230,7 @@
   font-weight: 600;
 }
 
-.systemDot {
+.statusDot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -474,7 +474,7 @@
 }
 
 .filterSelect {
-  width: 145px;
+  width: 135px;
   height: 37px;
   padding: 0 10px;
   border: 1px solid #e1e8e2;

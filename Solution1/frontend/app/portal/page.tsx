@@ -193,7 +193,8 @@ export default function PortalPage() {
 
   async function createTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const taskForm = event.currentTarget;
+    const form = new FormData(taskForm);
     setError("");
     setNotice("");
     try {
@@ -205,7 +206,7 @@ export default function PortalPage() {
       }) as VolunteerTask;
       setTasks((current) => [created, ...current]);
       setNotice("Volunteer task created.");
-      event.currentTarget.reset();
+      taskForm.reset();
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Unable to create task.");
     }

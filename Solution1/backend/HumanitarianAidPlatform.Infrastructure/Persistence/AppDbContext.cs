@@ -69,7 +69,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AssistanceRequest>(r =>
         {
             r.Property(x => x.Category)
-                .HasConversion<string>()
+                .HasConversion(
+                    category => category.ToString(),
+                    value => value == "Food Assistance"
+                        ? RequestCategory.Food
+                        : Enum.Parse<RequestCategory>(value))
                 .HasMaxLength(30);
 
             r.Property(x => x.Status)

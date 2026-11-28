@@ -45,6 +45,15 @@ const EMPTY_FORM: ResourceForm = {
   description: "",
 };
 
+const RESOURCE_CATEGORIES = [
+  "Food",
+  "Water",
+  "Medical",
+  "Clothing",
+  "Hygiene",
+  "Other",
+] as const;
+
 export default function ResourceManagementPage() {
   const router = useRouter();
   const token = useSessionToken();
@@ -56,6 +65,7 @@ export default function ResourceManagementPage() {
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -159,9 +169,12 @@ export default function ResourceManagementPage() {
         (filter === "low" && quantity > 0 && quantity <= 10) ||
         (filter === "out" && quantity === 0);
 
-      return matchesSearch && matchesFilter;
+      const matchesCategory =
+        categoryFilter === "all" || resource.category === categoryFilter;
+
+      return matchesSearch && matchesFilter && matchesCategory;
     });
-  }, [resources, search, filter]);
+  }, [resources, search, filter, categoryFilter]);
 
   const totalQuantity = resources.reduce(
     (sum, resource) =>
@@ -399,8 +412,8 @@ export default function ResourceManagementPage() {
         <p className={styles.navLabel}>WORKSPACE</p>
 
         <nav className={styles.navigation}>
-          <Link href="/admin" className={styles.navLink}>
-            <span>▦</span> Dashboard
+          <Link href="/" className={styles.navLink}>
+            <span>▦</span> Home
           </Link>
 
           <Link href="/admin/shelters" className={styles.navLink}>
@@ -437,7 +450,7 @@ export default function ResourceManagementPage() {
           </div>
 
           <div className={styles.topbarRight}>
-            <span className={styles.systemDot} />
+            <span className={styles.statusDot} />
             System operational
           </div>
         </header>
@@ -524,9 +537,23 @@ export default function ResourceManagementPage() {
 
               <select
                 className={styles.filterSelect}
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+                aria-label="Filter resources by category"
+              >
+                <option value="all">All Categories</option>
+                {RESOURCE_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className={styles.filterSelect}
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                aria-label="Filter resources"
+                aria-label="Filter resources by stock status"
               >
                 <option value="all">All resources</option>
                 <option value="available">Available</option>
@@ -690,12 +717,9 @@ export default function ResourceManagementPage() {
                       setForm({ ...form, category: event.target.value })
                     }
                   >
-                    <option>Food</option>
-                    <option>Water</option>
-                    <option>Medical</option>
-                    <option>Clothing</option>
-                    <option>Hygiene</option>
-                    <option>Other</option>
+                    {RESOURCE_CATEGORIES.map((category) => (
+                      <option key={category}>{category}</option>
+                    ))}
                   </select>
                 </label>
 

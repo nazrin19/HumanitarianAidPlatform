@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   CSSProperties,
+  Fragment,
   type FormEvent,
   useEffect,
   useMemo,
@@ -72,6 +73,35 @@ type ApiAidRequest = {
   urgencyLevel: Urgency | null;
   urgencyScore: number | null;
   status: RequestStatus;
+};
+
+type RequestStatusHistoryEntry = {
+  fromStatus: RequestStatus | null;
+  toStatus: RequestStatus;
+  changedByUserId: string | null;
+  changedAt: string;
+  note: string | null;
+};
+
+type RequestRecommendation = {
+  suggestedCategory: string;
+  urgencyScore: number;
+  urgencyLevel: Urgency;
+  confidence: number;
+  rationale: string;
+  modelName: string;
+  generatedAt: string;
+};
+
+type RequestDetails = {
+  loading: boolean;
+  loaded: boolean;
+  history: RequestStatusHistoryEntry[] | null;
+  historyError: string | null;
+  historyUnavailable: boolean;
+  recommendation: RequestRecommendation | null;
+  recommendationError: string | null;
+  recommendationUnavailable: boolean;
 };
 
 type Shelter = {
@@ -173,6 +203,14 @@ const sriLankanDistricts = [
   "Trincomalee",
   "Vavuniya",
 ] as const;
+const resourceCategories = [
+  "Food",
+  "Water",
+  "Medical",
+  "Clothing",
+  "Hygiene",
+  "Other",
+] as const;
 const requestStaffRoles = new Set([
   "Coordinator",
   "CaseManager",
@@ -180,6 +218,55 @@ const requestStaffRoles = new Set([
   "ShelterAdmin",
   "Admin",
 ]);
+const requestReviewRoles = new Set(["Coordinator", "CaseManager", "Admin"]);
+const requestStatusRoles = new Set([
+  "Coordinator",
+  "CaseManager",
+  "ResourceManager",
+  "Admin",
+]);
+
+function isRequestStatusHistoryEntry(
+  value: unknown,
+): value is RequestStatusHistoryEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    (entry.fromStatus === null ||
+      (typeof entry.fromStatus === "string" &&
+        requestStatuses.includes(entry.fromStatus as RequestStatus))) &&
+    typeof entry.toStatus === "string" &&
+    requestStatuses.includes(entry.toStatus as RequestStatus) &&
+    (entry.changedByUserId === null ||
+      typeof entry.changedByUserId === "string") &&
+    typeof entry.changedAt === "string" &&
+    (entry.note === null || typeof entry.note === "string")
+  );
+}
+
+function isRequestRecommendation(
+  value: unknown,
+): value is RequestRecommendation {
+  if (!value || typeof value !== "object") return false;
+  const recommendation = value as Record<string, unknown>;
+  return (
+    typeof recommendation.suggestedCategory === "string" &&
+    typeof recommendation.urgencyScore === "number" &&
+    Number.isFinite(recommendation.urgencyScore) &&
+    typeof recommendation.urgencyLevel === "string" &&
+    urgencyLevels.includes(recommendation.urgencyLevel as Urgency) &&
+    typeof recommendation.confidence === "number" &&
+    Number.isFinite(recommendation.confidence) &&
+    typeof recommendation.rationale === "string" &&
+    typeof recommendation.modelName === "string" &&
+    typeof recommendation.generatedAt === "string"
+  );
+}
+
+function formatRequestDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
 
 function isApiAidRequest(value: unknown): value is ApiAidRequest {
   if (!value || typeof value !== "object") return false;
@@ -320,6 +407,10 @@ function distanceKm(
 export default function DashboardPage() {
   const router = useRouter();
   const accountRole = useSessionRole();
+  const canReviewRequests = requestReviewRoles.has(accountRole);
+  const canChangeRequestStatus = requestStatusRoles.has(accountRole);
+  const canSeeRequestActions =
+    canReviewRequests || canChangeRequestStatus;
   const [requests, setRequests] = useState<AidRequest[]>([]);
   const [requestPage, setRequestPage] = useState(1);
   const [totalRequestCount, setTotalRequestCount] = useState(0);
@@ -332,6 +423,12 @@ export default function DashboardPage() {
   const [requestLoadError, setRequestLoadError] = useState("");
   const [requestActionError, setRequestActionError] = useState("");
   const [updatingRequestId, setUpdatingRequestId] = useState<string | null>(null);
+  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(
+    null,
+  );
+  const [requestDetails, setRequestDetails] = useState<
+    Record<string, RequestDetails>
+  >({});
   const [shelterLoadError, setShelterLoadError] = useState("");
   const [resourceLoadError, setResourceLoadError] = useState("");
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
@@ -342,6 +439,10 @@ export default function DashboardPage() {
   const [urgency, setUrgency] = useState("all");
   const [selectedDistrict, setSelectedDistrict] = useState("All districts");
   const [districtMenuOpen, setDistrictMenuOpen] = useState(false);
+  const [selectedResourceCategory, setSelectedResourceCategory] =
+    useState("All Categories");
+  const [resourceCategoryMenuOpen, setResourceCategoryMenuOpen] =
+    useState(false);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
   const [toast, setToast] = useState("");
@@ -796,6 +897,163 @@ export default function DashboardPage() {
     toastTimer.current = setTimeout(() => setShowToast(false), 3600);
   }
 
+  async function loadRequestDetails(requestId: string, force = false) {
+    if (requestDetails[requestId]?.loading && !force) return;
+
+    const token = window.sessionStorage.getItem("authToken");
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    setRequestDetails((current) => ({
+      ...current,
+      [requestId]: {
+        loading: true,
+        loaded: false,
+        history: current[requestId]?.history ?? null,
+        historyError: null,
+        historyUnavailable: false,
+        recommendation: current[requestId]?.recommendation ?? null,
+        recommendationError: null,
+        recommendationUnavailable: false,
+      },
+    }));
+
+    async function fetchDetailsResponse(path: string) {
+      const response = await fetch(`${API_BASE_URL}${path}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (response.status === 401) {
+        clearSessionCredentials();
+        router.replace("/login");
+        throw new Error("Your session expired. Please sign in again.");
+      }
+
+      if (response.status === 404) {
+        return { body: null, notFound: true };
+      }
+
+      const body: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) {
+        const errorBody =
+          body && typeof body === "object"
+            ? (body as {
+                detail?: unknown;
+                message?: unknown;
+                title?: unknown;
+              })
+            : {};
+        const message =
+          errorBody.detail ?? errorBody.message ?? errorBody.title;
+        throw new Error(
+          typeof message === "string"
+            ? message
+            : `Unable to load request details (${response.status}).`,
+        );
+      }
+
+      return { body, notFound: false };
+    }
+
+    const historyPromise = fetchDetailsResponse(
+      `/api/requests/${requestId}/history`,
+    )
+      .then(({ body, notFound }) => {
+        if (notFound) {
+          return {
+            history: null,
+            historyError: null,
+            historyUnavailable: true,
+          };
+        }
+        if (
+          !Array.isArray(body) ||
+          !body.every(isRequestStatusHistoryEntry)
+        ) {
+          throw new Error("The server returned invalid request history.");
+        }
+        return {
+          history: body,
+          historyError: null,
+          historyUnavailable: false,
+        };
+      })
+      .catch((error: unknown) => ({
+        history: null,
+        historyError:
+          error instanceof Error
+            ? error.message
+            : "Unable to load request history.",
+        historyUnavailable: false,
+      }));
+
+    const recommendationPromise = canReviewRequests
+      ? fetchDetailsResponse(
+          `/api/requests/${requestId}/recommendation`,
+        )
+          .then(({ body, notFound }) => {
+            if (notFound) {
+              return {
+                recommendation: null,
+                recommendationError: null,
+                recommendationUnavailable: true,
+              };
+            }
+            if (!isRequestRecommendation(body)) {
+              throw new Error(
+                "The server returned an invalid urgency recommendation.",
+              );
+            }
+            return {
+              recommendation: body,
+              recommendationError: null,
+              recommendationUnavailable: false,
+            };
+          })
+          .catch((error: unknown) => ({
+            recommendation: null,
+            recommendationError:
+              error instanceof Error
+                ? error.message
+                : "Unable to load the urgency recommendation.",
+            recommendationUnavailable: false,
+          }))
+      : Promise.resolve({
+          recommendation: null,
+          recommendationError: null,
+          recommendationUnavailable: false,
+        });
+
+    const [historyResult, recommendationResult] = await Promise.all([
+      historyPromise,
+      recommendationPromise,
+    ]);
+
+    setRequestDetails((current) => ({
+      ...current,
+      [requestId]: {
+        loading: false,
+        loaded: true,
+        ...historyResult,
+        ...recommendationResult,
+      },
+    }));
+  }
+
+  function toggleRequestDetails(requestId: string) {
+    if (expandedRequestId === requestId) {
+      setExpandedRequestId(null);
+      return;
+    }
+    setExpandedRequestId(requestId);
+    if (!requestDetails[requestId]?.loaded) {
+      void loadRequestDetails(requestId);
+    }
+  }
+
   async function updateRequest(
     request: AidRequest,
     endpoint: "review" | "status",
@@ -865,6 +1123,18 @@ export default function DashboardPage() {
             : item,
         ),
       );
+      setRequestDetails((current) => {
+        const existingDetails = current[request.id];
+        return existingDetails
+          ? {
+              ...current,
+              [request.id]: { ...existingDetails, loaded: false },
+            }
+          : current;
+      });
+      if (expandedRequestId === request.id) {
+        void loadRequestDetails(request.id, true);
+      }
     } catch (error) {
       setRequestActionError(
         error instanceof Error
@@ -1137,7 +1407,11 @@ export default function DashboardPage() {
       <header className={styles.header}>
         <div
           className={`${styles.nav}${
-            accountRole === "ShelterAdmin" ? ` ${styles.navShelterAdmin}` : ""
+            accountRole === "ShelterAdmin"
+              ? ` ${styles.navShelterAdmin}`
+              : accountRole === "ResourceManager"
+                ? ` ${styles.navResourceManager}`
+                : ""
           }`}
         >
           <Link className={styles.brand} href="/" aria-label="Humanitarian Aid Platform home">
@@ -1153,11 +1427,20 @@ export default function DashboardPage() {
           <nav className={styles.tabs} aria-label="Main">
             <Link
               className={styles.activeTab}
-              href={accountRole === "ShelterAdmin" ? "/" : "/dashboard"}
+              href={
+                accountRole === "ShelterAdmin" ||
+                accountRole === "ResourceManager"
+                  ? "/"
+                  : "/dashboard"
+              }
             >
-              {accountRole === "ShelterAdmin" ? "Home" : "Dashboard"}
+              {accountRole === "ShelterAdmin" ||
+              accountRole === "ResourceManager"
+                ? "Home"
+                : "Dashboard"}
             </Link>
-            {accountRole !== "ShelterAdmin" && (
+            {accountRole !== "ShelterAdmin" &&
+              accountRole !== "ResourceManager" && (
               <Link href="#queue">Requests</Link>
             )}
             {requestStaffRoles.has(accountRole) && <Link href="#map-card">Staff Map</Link>}
@@ -1165,19 +1448,24 @@ export default function DashboardPage() {
             <Link href="#shelters-resources">
               {accountRole === "ShelterAdmin"
                 ? "Shelters"
-                : "Shelters & Resources"}
+                : accountRole === "ResourceManager"
+                  ? "Resources"
+                  : "Shelters & Resources"}
             </Link>
-            <Link
-              href={
-                accountRole === "ShelterAdmin"
-                  ? "/portal#shelter-history"
-                  : "/portal"
-              }
-            >
-              Account
-            </Link>
+            {accountRole !== "ResourceManager" && (
+              <Link
+                href={
+                  accountRole === "ShelterAdmin"
+                    ? "/portal#shelter-history"
+                    : "/portal"
+                }
+              >
+                Account
+              </Link>
+            )}
           </nav>
-          {accountRole !== "ShelterAdmin" && (
+          {accountRole !== "ShelterAdmin" &&
+            accountRole !== "ResourceManager" && (
             <label className={styles.search}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
@@ -1273,6 +1561,8 @@ export default function DashboardPage() {
                       ] as const
                     : accountRole === "ShelterAdmin"
                     ? [["sh", "Shelters"]] as const
+                    : accountRole === "ResourceManager"
+                    ? [["res", "Resources"]] as const
                     : [
                         ["req", "Requests"],
                         ["sh", "Shelters"],
@@ -1324,6 +1614,51 @@ export default function DashboardPage() {
                             }}
                           >
                             {district}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              {accountRole === "ResourceManager" && (
+                <div className={styles.districtFilter}>
+                  <button
+                    className={styles.districtButton}
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={resourceCategoryMenuOpen}
+                    onClick={() =>
+                      setResourceCategoryMenuOpen((open) => !open)
+                    }
+                  >
+                    {selectedResourceCategory}
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="m5 7.5 5 5 5-5" />
+                    </svg>
+                  </button>
+                  {resourceCategoryMenuOpen && (
+                    <div
+                      className={styles.districtMenu}
+                      role="listbox"
+                      aria-label="Filter resources by category"
+                    >
+                      {["All Categories", ...resourceCategories].map(
+                        (category) => (
+                          <button
+                            className={styles.districtOption}
+                            type="button"
+                            role="option"
+                            aria-selected={
+                              selectedResourceCategory === category
+                            }
+                            key={category}
+                            onClick={() => {
+                              setSelectedResourceCategory(category);
+                              setResourceCategoryMenuOpen(false);
+                            }}
+                          >
+                            {category}
                           </button>
                         ),
                       )}
@@ -1663,7 +1998,7 @@ export default function DashboardPage() {
                     <th>Description</th>
                     <th>Urgency</th>
                     <th>Status</th>
-                    <th>{requestStaffRoles.has(accountRole) ? "Actions" : "Submitted"}</th>
+                    <th>{canSeeRequestActions ? "Actions / Details" : "Submitted / Details"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1688,158 +2023,324 @@ export default function DashboardPage() {
                         const markerColor = request.lvl
                           ? urgencyColors[request.lvl]
                           : "#718096";
+                        const details = requestDetails[request.id];
                         return (
-                          <tr
-                            className={
-                              selection?.type === "request" &&
-                              selection.id === request.id
-                                ? styles.highlightedRow
-                                : ""
-                            }
-                            key={request.id}
-                            style={{ "--level-color": markerColor } as CSSProperties}
-                          >
-                            <td>
-                              <button
-                                className={styles.requestId}
-                                type="button"
-                                aria-label={`Show request ${request.id} on map`}
-                                onClick={() =>
-                                  selectItem(
-                                    "req",
-                                    requests.findIndex((item) => item.id === request.id),
-                                    true,
-                                  )
-                                }
-                              >
-                                #{request.id}
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z" />
-                                  <circle cx="12" cy="10" r="2.5" />
-                                </svg>
-                              </button>
-                            </td>
-                            <td className={styles.category}>{request.cat}</td>
-                            <td className={styles.citizen}>{request.description}</td>
-                            <td>
-                              <div className={styles.urgencyCell}>
-                                <span className={`${styles.pill} ${styles[urgencyClass(request.lvl)]}`}>
-                                  {request.lvl ?? "Not assessed"}
-                                  {request.sc === null ? "" : ` · ${request.sc}%`}
-                                </span>
-                                {request.sc !== null && (
-                                  <span className={styles.meter}>
-                                    <i
-                                      style={{
-                                        width: `${request.sc}%`,
-                                        background: markerColor,
-                                      }}
-                                    />
+                          <Fragment key={request.id}>
+                            <tr
+                              className={
+                                selection?.type === "request" &&
+                                selection.id === request.id
+                                  ? styles.highlightedRow
+                                  : ""
+                              }
+                              style={{ "--level-color": markerColor } as CSSProperties}
+                            >
+                              <td>
+                                <button
+                                  className={styles.requestId}
+                                  type="button"
+                                  aria-label={`Show request ${request.id} on map`}
+                                  onClick={() =>
+                                    selectItem(
+                                      "req",
+                                      requests.findIndex((item) => item.id === request.id),
+                                      true,
+                                    )
+                                  }
+                                >
+                                  #{request.id}
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z" />
+                                    <circle cx="12" cy="10" r="2.5" />
+                                  </svg>
+                                </button>
+                              </td>
+                              <td className={styles.category}>{request.cat}</td>
+                              <td className={styles.citizen}>{request.description}</td>
+                              <td>
+                                <div className={styles.urgencyCell}>
+                                  <span className={`${styles.pill} ${styles[urgencyClass(request.lvl)]}`}>
+                                    {request.lvl ?? "Not assessed"}
+                                    {request.sc === null ? "" : ` · ${request.sc}%`}
                                   </span>
-                                )}
-                              </div>
-                            </td>
-                            <td>
-                              <span className={`${styles.pill} ${styles[statusClass[request.st]]}`}>
-                                {displayStatus(request.st)}
-                              </span>
-                            </td>
-                            <td>
-                              {requestStaffRoles.has(accountRole) ? (
-                                <div className={styles.rowActions}>
-                                  {request.st === "Submitted" && (
-                                    <button
-                                      className={`${styles.button} ${styles.primaryButton}`}
-                                      type="button"
-                                      disabled={updatingRequestId === request.id}
-                                      onClick={() =>
-                                        void updateRequest(request, "status", {
-                                          status: "PendingReview",
-                                        })
-                                      }
-                                    >
-                                      Send to review
-                                    </button>
+                                  {request.sc !== null && (
+                                    <span className={styles.meter}>
+                                      <i
+                                        style={{
+                                          width: `${request.sc}%`,
+                                          background: markerColor,
+                                        }}
+                                      />
+                                    </span>
                                   )}
-                                  {request.st === "PendingReview" && (
-                                    <>
+                                </div>
+                              </td>
+                              <td>
+                                <span className={`${styles.pill} ${styles[statusClass[request.st]]}`}>
+                                  {displayStatus(request.st)}
+                                </span>
+                              </td>
+                              <td>
+                                <div className={styles.rowActions}>
+                                  {canChangeRequestStatus &&
+                                    request.st === "Submitted" && (
                                       <button
                                         className={`${styles.button} ${styles.primaryButton}`}
                                         type="button"
                                         disabled={updatingRequestId === request.id}
                                         onClick={() =>
-                                          void updateRequest(request, "review", {
-                                            action: "Approved",
+                                          void updateRequest(request, "status", {
+                                            status: "PendingReview",
                                           })
                                         }
                                       >
-                                        Approve
+                                        Send to review
                                       </button>
+                                    )}
+                                  {canReviewRequests &&
+                                    request.st === "PendingReview" && (
+                                      <>
+                                        <button
+                                          className={`${styles.button} ${styles.primaryButton}`}
+                                          type="button"
+                                          disabled={updatingRequestId === request.id}
+                                          onClick={() =>
+                                            void updateRequest(request, "review", {
+                                              action: "Approved",
+                                            })
+                                          }
+                                        >
+                                          Approve
+                                        </button>
+                                        <button
+                                          className={styles.button}
+                                          type="button"
+                                          disabled={updatingRequestId === request.id}
+                                          onClick={() =>
+                                            void updateRequest(request, "review", {
+                                              action: "Deferred",
+                                            })
+                                          }
+                                        >
+                                          Defer
+                                        </button>
+                                        <button
+                                          className={styles.button}
+                                          type="button"
+                                          disabled={updatingRequestId === request.id}
+                                          onClick={() =>
+                                            void updateRequest(request, "review", {
+                                              action: "Rejected",
+                                            })
+                                          }
+                                        >
+                                          Reject
+                                        </button>
+                                      </>
+                                    )}
+                                  {canChangeRequestStatus &&
+                                    request.st === "Approved" && (
                                       <button
-                                        className={styles.button}
+                                        className={`${styles.button} ${styles.primaryButton}`}
                                         type="button"
                                         disabled={updatingRequestId === request.id}
                                         onClick={() =>
-                                          void updateRequest(request, "review", {
-                                            action: "Deferred",
+                                          void updateRequest(request, "status", {
+                                            status: "Assigned",
                                           })
                                         }
                                       >
-                                        Defer
+                                        Assign
                                       </button>
+                                    )}
+                                  {canChangeRequestStatus &&
+                                    request.st === "Assigned" && (
                                       <button
-                                        className={styles.button}
+                                        className={`${styles.button} ${styles.primaryButton}`}
                                         type="button"
                                         disabled={updatingRequestId === request.id}
                                         onClick={() =>
-                                          void updateRequest(request, "review", {
-                                            action: "Rejected",
+                                          void updateRequest(request, "status", {
+                                            status: "Fulfilled",
                                           })
                                         }
                                       >
-                                        Reject
+                                        Mark fulfilled
                                       </button>
-                                    </>
-                                  )}
-                                  {request.st === "Approved" && (
-                                    <button
-                                      className={`${styles.button} ${styles.primaryButton}`}
-                                      type="button"
-                                      disabled={updatingRequestId === request.id}
-                                      onClick={() =>
-                                        void updateRequest(request, "status", {
-                                          status: "Assigned",
-                                        })
-                                      }
-                                    >
-                                      Assign
-                                    </button>
-                                  )}
-                                  {request.st === "Assigned" && (
-                                    <button
-                                      className={`${styles.button} ${styles.primaryButton}`}
-                                      type="button"
-                                      disabled={updatingRequestId === request.id}
-                                      onClick={() =>
-                                        void updateRequest(request, "status", {
-                                          status: "Fulfilled",
-                                        })
-                                      }
-                                    >
-                                      Mark fulfilled
-                                    </button>
-                                  )}
+                                    )}
                                   {updatingRequestId === request.id && (
                                     <span className={styles.note} role="status">
                                       Updating…
                                     </span>
                                   )}
+                                  {!canSeeRequestActions && (
+                                    <span>
+                                      {new Date(request.createdAt).toLocaleDateString()}
+                                    </span>
+                                  )}
+                                  <button
+                                    className={`${styles.button} ${styles.detailsButton}`}
+                                    type="button"
+                                    aria-expanded={expandedRequestId === request.id}
+                                    aria-controls={`request-details-${request.id}`}
+                                    onClick={() => toggleRequestDetails(request.id)}
+                                  >
+                                    {expandedRequestId === request.id
+                                      ? "Hide details"
+                                      : "View details"}
+                                  </button>
                                 </div>
-                              ) : (
-                                new Date(request.createdAt).toLocaleDateString()
-                              )}
-                            </td>
-                          </tr>
+                              </td>
+                            </tr>
+                            {expandedRequestId === request.id && (
+                              <tr className={styles.detailsRow}>
+                                <td colSpan={6}>
+                                  <section
+                                    className={styles.requestDetails}
+                                    id={`request-details-${request.id}`}
+                                    aria-labelledby={`request-details-title-${request.id}`}
+                                  >
+                                    <div className={styles.requestDetailsHeading}>
+                                      <h3 id={`request-details-title-${request.id}`}>
+                                        Request details
+                                      </h3>
+                                      {details?.loading && (
+                                        <span role="status">Loading details…</span>
+                                      )}
+                                    </div>
+                                    <div className={styles.detailsGrid}>
+                                      <section
+                                        className={styles.detailSection}
+                                        aria-labelledby={`request-history-title-${request.id}`}
+                                      >
+                                        <h4 id={`request-history-title-${request.id}`}>
+                                          Status history
+                                        </h4>
+                                        {details?.historyError && (
+                                          <p className={styles.detailsError} role="alert">
+                                            {details.historyError}
+                                          </p>
+                                        )}
+                                        {details?.historyUnavailable && (
+                                          <p className={styles.detailsEmpty}>
+                                            No status history is available for this request.
+                                          </p>
+                                        )}
+                                        {details?.history?.length === 0 && (
+                                          <p className={styles.detailsEmpty}>
+                                            No status history has been recorded.
+                                          </p>
+                                        )}
+                                        {details?.history && details.history.length > 0 && (
+                                          <ol className={styles.historyTimeline}>
+                                            {details.history.map((entry, index) => (
+                                                <li key={`${entry.changedAt}-${index}`}>
+                                                  <div className={styles.historyChange}>
+                                                    <strong>
+                                                      {entry.fromStatus
+                                                        ? displayStatus(entry.fromStatus)
+                                                        : "Request created"}
+                                                    </strong>
+                                                    <span aria-hidden="true">→</span>
+                                                    <strong>{displayStatus(entry.toStatus)}</strong>
+                                                  </div>
+                                                  <time dateTime={entry.changedAt}>
+                                                    {formatRequestDate(entry.changedAt)}
+                                                  </time>
+                                                  {entry.note && (
+                                                    <p>{entry.note}</p>
+                                                  )}
+                                                </li>
+                                            ))}
+                                          </ol>
+                                        )}
+                                      </section>
+                                      {canReviewRequests && (
+                                        <section
+                                          className={styles.detailSection}
+                                          aria-labelledby={`request-recommendation-title-${request.id}`}
+                                        >
+                                          <h4 id={`request-recommendation-title-${request.id}`}>
+                                            Urgency recommendation
+                                          </h4>
+                                          {details?.recommendationError && (
+                                            <p className={styles.detailsError} role="alert">
+                                              {details.recommendationError}
+                                            </p>
+                                          )}
+                                          {details?.recommendationUnavailable && (
+                                            <p className={styles.detailsEmpty}>
+                                              No urgency recommendation is available for this request.
+                                            </p>
+                                          )}
+                                          {details?.recommendation && (
+                                            <>
+                                              <dl className={styles.recommendationFacts}>
+                                                <div>
+                                                  <dt>Suggested category</dt>
+                                                  <dd>
+                                                    {details.recommendation.suggestedCategory}
+                                                  </dd>
+                                                </div>
+                                                <div>
+                                                  <dt>Urgency</dt>
+                                                  <dd>
+                                                    {details.recommendation.urgencyLevel}
+                                                    {" · "}
+                                                    {details.recommendation.urgencyScore}/100
+                                                  </dd>
+                                                </div>
+                                                <div>
+                                                  <dt>Confidence</dt>
+                                                  <dd>
+                                                    {Math.round(
+                                                      details.recommendation.confidence *
+                                                        100,
+                                                    )}
+                                                    %
+                                                  </dd>
+                                                </div>
+                                                <div>
+                                                  <dt>Model</dt>
+                                                  <dd>
+                                                    {details.recommendation.modelName}
+                                                  </dd>
+                                                </div>
+                                                <div>
+                                                  <dt>Generated</dt>
+                                                  <dd>
+                                                    {formatRequestDate(
+                                                      details.recommendation.generatedAt,
+                                                    )}
+                                                  </dd>
+                                                </div>
+                                              </dl>
+                                              <p className={styles.recommendationRationale}>
+                                                {details.recommendation.rationale}
+                                              </p>
+                                            </>
+                                          )}
+                                        </section>
+                                      )}
+                                    </div>
+                                    {(details?.historyError ||
+                                      details?.recommendationError) && (
+                                      <button
+                                        className={styles.button}
+                                        type="button"
+                                        disabled={details?.loading}
+                                        onClick={() =>
+                                          void loadRequestDetails(request.id, true)
+                                        }
+                                      >
+                                        Retry loading details
+                                      </button>
+                                    )}
+                                  </section>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                 </tbody>
