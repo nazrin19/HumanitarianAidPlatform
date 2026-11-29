@@ -275,7 +275,7 @@ export default function RequestAidForm({ embedded = false }: { embedded?: boolea
           <div className={styles.right}>
             <Link
               className={`${styles.button} ${styles.outline} ${styles.small}`}
-              href="/login"
+              href="/auth/login"
             >
               Login
             </Link>
@@ -462,7 +462,7 @@ export default function RequestAidForm({ embedded = false }: { embedded?: boolea
                         {submitError.includes("log in") && (
                           <>
                             {" "}
-                            <Link href="/login">Log in</Link> or{" "}
+                            <Link href="/auth/login">Log in</Link> or{" "}
                             <Link href="/signup/citizen">create a Citizen account</Link>.
                           </>
                         )}

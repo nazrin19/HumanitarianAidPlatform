@@ -21,21 +21,21 @@ export default function Home() {
               width={50}
               height={50}
             />
-            <span>Humanitarian Aid Platform</span>
+            <span>Explore Request</span>
           </Link>
 
           <nav className={styles.links} aria-label="Main">
-            <Link href="#requests">Request help</Link>
+            <Link href="/request-aid">Request help</Link>
             <Link href="#impact">How aid is coordinated</Link>
             <Link href="#about">About Us</Link>
             <Link href="#involved">Get Involved</Link>
           </nav>
 
           <div className={styles.right}>
-            <Link className={`${styles.button} ${styles.solid} ${styles.small}`} href="#requests">
+            <Link className={`${styles.button} ${styles.solid} ${styles.small}`} href="/request-aid">
               Request help
             </Link>
-            <Link className={styles.login} href="/login">
+            <Link className={styles.login} href="/auth/login">
               Login
             </Link>
           </div>
@@ -52,11 +52,11 @@ export default function Home() {
               where it is needed most.
             </p>
             <div className={styles.row}>
-              <Link className={`${styles.button} ${styles.solid}`} href="#requests">
-                Ask for help
+              <Link className={`${styles.button} ${styles.solid}`} href="/auth/login">
+                Join Us
               </Link>
-              <Link className={`${styles.button} ${styles.outline}`} href="#about">
-                Learn More
+              <Link className={`${styles.button} ${styles.outline}`} href="/auth/login">
+                Login
               </Link>
             </div>
             <div className={styles.chip}>
@@ -72,7 +72,7 @@ export default function Home() {
             <div className={styles.how}>
               <h3>How it Works</h3>
               <div className={styles.mini}>
-                <Link href="#requests">
+                <Link href="/request-aid">
                   <Image
                     src="/homepage/home-request-help.jpg"
                     alt=""
@@ -241,7 +241,7 @@ export default function Home() {
                 </p>
                 <Link
                   className={`${styles.button} ${styles.solid} ${styles.small}`}
-                  href="/apply/volunteer"
+                  href="/auth/login"
                 >
                   Join Us
                 </Link>
@@ -258,7 +258,7 @@ export default function Home() {
                 <p>Apply for a donor account and support relief campaigns.</p>
                 <Link
                   className={`${styles.button} ${styles.solid} ${styles.small}`}
-                  href="/apply/donor"
+                  href="/auth/login"
                 >
                   Join Us
                 </Link>
@@ -299,7 +299,7 @@ export default function Home() {
             <div>
               <h5>Site</h5>
               <div className={styles.footerLinks}>
-                <Link href="#requests">Request help</Link>
+                <Link href="/request-aid">Request help</Link>
                 <Link href="#impact">Our Impact</Link>
                 <Link href="#about">About Us</Link>
                 <Link href="#involved">Get Involved</Link>
