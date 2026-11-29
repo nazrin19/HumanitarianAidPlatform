@@ -312,6 +312,17 @@ public class NotificationsControllerTests
             AllocationAssignmentNotificationRequest request,
             CancellationToken cancellationToken) =>
             Task.FromResult(InvalidResult(request.Channel));
+
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                false,
+                0,
+                0,
+                0,
+                new[] { "INVALID_EMERGENCY_ANNOUNCEMENT_REQUEST" },
+                Guid.NewGuid()));
     }
 
     private static NotificationsController CreateValidatingController() =>
@@ -361,6 +372,17 @@ public class NotificationsControllerTests
             AllocationAssignmentNotificationRequest request,
             CancellationToken cancellationToken) =>
             Task.FromResult(result);
+
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                result.Succeeded,
+                1,
+                result.Succeeded ? 1 : 0,
+                result.Succeeded ? 0 : 1,
+                result.Succeeded ? Array.Empty<string>() : new[] { result.ErrorCode ?? "UNKNOWN_ERROR" },
+                Guid.NewGuid()));
     }
 
     private sealed class NeverEmailSender : IEmailSender
@@ -431,6 +453,17 @@ public class NotificationsControllerTests
                     Message = "Allocation update"
                 },
                 cancellationToken);
+
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                false,
+                0,
+                0,
+                0,
+                new[] { "NOTIFICATION_CANCELLED" },
+                Guid.NewGuid()));
     }
 
     private sealed class MockNotificationService : INotificationService
@@ -482,5 +515,15 @@ public class NotificationsControllerTests
                     Message = "Allocation update"
                 },
                 cancellationToken);
+
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                true,
+                1,
+                1,
+                0,
+                Guid.NewGuid()));
     }
 }

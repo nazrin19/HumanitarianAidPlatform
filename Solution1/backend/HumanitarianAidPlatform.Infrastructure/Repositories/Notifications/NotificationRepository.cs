@@ -32,6 +32,11 @@ public sealed class NotificationRepository : INotificationRepository
                 .Take(limit)
                 .ToListAsync(cancellationToken);
         }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return empty list gracefully
+            return Array.Empty<Notification>();
+        }
         catch (Exception exception) when (
             exception is DbException or DbUpdateException)
         {
@@ -54,6 +59,11 @@ public sealed class NotificationRepository : INotificationRepository
                 .OrderByDescending(notification => notification.CreatedAt)
                 .Take(Math.Clamp(limit, 1, 100))
                 .ToListAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return empty list gracefully
+            return Array.Empty<Notification>();
         }
         catch (Exception exception) when (
             exception is DbException or DbUpdateException)
@@ -78,6 +88,11 @@ public sealed class NotificationRepository : INotificationRepository
                         notification => notification.IsRead,
                         true),
                     cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return 0 (no rows updated)
+            return 0;
         }
         catch (Exception exception) when (
             exception is DbException or DbUpdateException)
@@ -105,6 +120,11 @@ public sealed class NotificationRepository : INotificationRepository
                         true),
                     cancellationToken);
             return updated > 0;
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return false (item not updated)
+            return false;
         }
         catch (Exception exception) when (
             exception is DbException or DbUpdateException)

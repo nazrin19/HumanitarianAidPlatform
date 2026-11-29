@@ -202,6 +202,89 @@ public sealed record NotificationHistoryItem(
     string Language = "en",
     bool IsRead = false);
 
+/// <summary>Describes an emergency announcement notification sent to users.</summary>
+public sealed record EmergencyAnnouncementRequest : IValidatableObject
+{
+    /// <summary>Optional stable identifier for this emergency announcement event.</summary>
+    public Guid? EventId { get; init; }
+
+    [Required, RegularExpression(@".*\S.*", ErrorMessage = "Title must not be blank.")]
+    [MaxLength(200)]
+    public required string Title { get; init; }
+
+    [Required, RegularExpression(@".*\S.*", ErrorMessage = "Message must not be blank.")]
+    [MaxLength(4000)]
+    public required string Message { get; init; }
+
+    public NotificationChannel Channel { get; init; } = NotificationChannel.Email;
+
+    public string Language { get; init; } = "en";
+
+    /// <summary>Specifies the target audience for the emergency announcement.</summary>
+    /// <remarks>
+    /// Valid values: "all" (send to all users), "admin", "coordinator", "citizen", "volunteer"
+    /// </remarks>
+    [Required, RegularExpression(@"^(all|admin|coordinator|citizen|volunteer)$",
+        ErrorMessage = "TargetAudience must be one of: all, admin, coordinator, citizen, volunteer")]
+    public required string TargetAudience { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        // Validate common notification parameters
+        foreach (var validationResult in NotificationRequestValidation.ValidateCommon(
+                     EventId,
+                     Channel,
+                     "notification@system.local",
+                     NotificationEventType.EmergencyAnnouncement,
+                     Language))
+        {
+            // Skip recipient validation for emergency broadcasts
+            if (!validationResult.MemberNames.Contains("Recipient"))
+            {
+                yield return validationResult;
+            }
+        }
+
+        // Validate Title
+        if (string.IsNullOrWhiteSpace(Title))
+        {
+            yield return new ValidationResult(
+                "Title must not be blank.",
+                [nameof(Title)]);
+        }
+        else if (Title.Length > 200)
+        {
+            yield return new ValidationResult(
+                "Title must be 200 characters or fewer.",
+                [nameof(Title)]);
+        }
+
+        // Validate Message
+        if (string.IsNullOrWhiteSpace(Message))
+        {
+            yield return new ValidationResult(
+                "Message must not be blank.",
+                [nameof(Message)]);
+        }
+        else if (Message.Length > 4000)
+        {
+            yield return new ValidationResult(
+                "Message must be 4000 characters or fewer.",
+                [nameof(Message)]);
+        }
+
+        // Validate TargetAudience
+        if (string.IsNullOrWhiteSpace(TargetAudience) ||
+            !new[] { "all", "admin", "coordinator", "citizen", "volunteer" }
+                .Contains(TargetAudience.ToLowerInvariant()))
+        {
+            yield return new ValidationResult(
+                "TargetAudience must be one of: all, admin, coordinator, citizen, volunteer",
+                [nameof(TargetAudience)]);
+        }
+    }
+}
+
 /// <summary>Represents a notification visible to the authenticated recipient.</summary>
 public sealed record InAppNotificationItem(
     Guid Id,
@@ -211,6 +294,32 @@ public sealed record InAppNotificationItem(
     string Language,
     DateTimeOffset CreatedAt,
     bool IsRead);
+
+/// <summary>Represents the result of broadcasting an emergency announcement to multiple recipients.</summary>
+public sealed record EmergencyAnnouncementBroadcastResult(
+    bool AllSucceeded,
+    int TotalRecipients,
+    int SuccessfulDeliveries,
+    int FailedDeliveries,
+    string[] ErrorMessages = default!,
+    Guid? CorrelationId = null)
+{
+    public EmergencyAnnouncementBroadcastResult(
+        bool allSucceeded,
+        int totalRecipients,
+        int successfulDeliveries,
+        int failedDeliveries,
+        Guid? correlationId = null)
+        : this(
+            allSucceeded,
+            totalRecipients,
+            successfulDeliveries,
+            failedDeliveries,
+            Array.Empty<string>(),
+            correlationId)
+    {
+    }
+}
 
 internal static class NotificationRequestValidation
 {

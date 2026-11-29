@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
-import { setSessionCredentials } from "../lib/auth-session";
+import { normalizeSessionRole, setSessionCredentials } from "../lib/auth-session";
 import styles from "./page.module.css";
 
 type LoginField = "email" | "password";
@@ -107,7 +107,7 @@ export default function LoginPage() {
         throw new Error("The server response is missing the token or role.");
       }
 
-      const destination = ROLE_DESTINATIONS[result.role];
+      const destination = ROLE_DESTINATIONS[normalizeSessionRole(result.role)];
       if (!destination) {
         throw new Error("Your account role is not recognized.");
       }

@@ -16,8 +16,22 @@ function subscribeToSession(onChange: () => void) {
   };
 }
 
+export function normalizeSessionRole(value: string) {
+  const role = value.trim();
+  switch (role.toLowerCase()) {
+    case "admin":
+      return "Admin";
+    case "coordinator":
+      return "Coordinator";
+    case "casemanager":
+      return "CaseManager";
+    default:
+      return role;
+  }
+}
+
 function getRoleSnapshot() {
-  return window.sessionStorage.getItem("authRole") ?? "";
+  return normalizeSessionRole(window.sessionStorage.getItem("authRole") ?? "");
 }
 
 function getTokenSnapshot() {

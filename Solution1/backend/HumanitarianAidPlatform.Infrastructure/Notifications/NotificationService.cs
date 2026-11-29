@@ -3,8 +3,11 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using HumanitarianAidPlatform.Application.Notifications;
+using HumanitarianAidPlatform.Application.Auth;
 using HumanitarianAidPlatform.Domain.Entities.Notifications;
+using HumanitarianAidPlatform.Domain.Entities.Users;
 using HumanitarianAidPlatform.Infrastructure.External;
+using HumanitarianAidPlatform.Infrastructure.Repositories.Users;
 using Microsoft.Extensions.Logging;
 
 namespace HumanitarianAidPlatform.Infrastructure.Notifications;
@@ -14,6 +17,7 @@ public sealed class NotificationService : INotificationService
     private readonly IEmailSender _emailSender;
     private readonly ISmsSender _smsSender;
     private readonly INotificationRepository? _notificationRepository;
+    private readonly IUserRepository? _userRepository;
     private readonly NotificationDeliveryDeduplicator _deduplicator;
     private readonly ILogger<NotificationService> _logger;
 
@@ -25,6 +29,7 @@ public sealed class NotificationService : INotificationService
             emailSender,
             smsSender,
             new NotificationDeliveryDeduplicator(),
+            null,
             null,
             logger)
     {
@@ -40,6 +45,7 @@ public sealed class NotificationService : INotificationService
             smsSender,
             deduplicator,
             null,
+            null,
             logger)
     {
     }
@@ -50,11 +56,29 @@ public sealed class NotificationService : INotificationService
         NotificationDeliveryDeduplicator deduplicator,
         INotificationRepository? notificationRepository,
         ILogger<NotificationService> logger)
+        : this(
+            emailSender,
+            smsSender,
+            deduplicator,
+            notificationRepository,
+            null,
+            logger)
+    {
+    }
+
+    public NotificationService(
+        IEmailSender emailSender,
+        ISmsSender smsSender,
+        NotificationDeliveryDeduplicator deduplicator,
+        INotificationRepository? notificationRepository,
+        IUserRepository? userRepository,
+        ILogger<NotificationService> logger)
     {
         _emailSender = emailSender;
         _smsSender = smsSender;
         _deduplicator = deduplicator;
         _notificationRepository = notificationRepository;
+        _userRepository = userRepository;
         _logger = logger;
     }
 
@@ -769,6 +793,213 @@ public sealed class NotificationService : INotificationService
     private static string FirstNonBlank(params string?[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
         ?? string.Empty;
+
+    public async Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+        EmergencyAnnouncementRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return new EmergencyAnnouncementBroadcastResult(
+                false,
+                0,
+                0,
+                1,
+                new[] { "The emergency announcement request is required." },
+                null);
+        }
+
+        var validationError = GetValidationError(request);
+        if (validationError is not null)
+        {
+            return new EmergencyAnnouncementBroadcastResult(
+                false,
+                0,
+                0,
+                1,
+                new[] { validationError },
+                null);
+        }
+
+        // Query recipients based on target audience
+        var recipients = await GetEmergencyAnnouncementRecipientsAsync(
+            request.TargetAudience,
+            cancellationToken);
+
+        if (recipients.Count == 0)
+        {
+            _logger.LogWarning(
+                "No recipients found for emergency announcement to audience: {Audience}",
+                request.TargetAudience);
+            return new EmergencyAnnouncementBroadcastResult(
+                false,
+                0,
+                0,
+                1,
+                new[] { $"No users found in target audience: {request.TargetAudience}" },
+                null);
+        }
+
+        var correlationId = request.EventId ?? Guid.NewGuid();
+        var successCount = 0;
+        var failureCount = 0;
+        var errorMessages = new List<string>();
+
+        _logger.LogInformation(
+            "Starting emergency announcement broadcast to {RecipientCount} recipients (audience: {Audience}), correlation {CorrelationId}",
+            recipients.Count,
+            request.TargetAudience,
+            correlationId);
+
+        // Send notification to each recipient
+        foreach (var recipient in recipients)
+        {
+            try
+            {
+                var template = NotificationMessageBuilder.Emergency(
+                    request.Message,
+                    request.Language);
+
+                var notificationRequest = new NotificationRequest
+                {
+                    EventId = correlationId,
+                    Recipient = recipient,
+                    Channel = request.Channel,
+                    Title = request.Title,
+                    Subject = request.Title,
+                    Message = request.Message,
+                    EventType = NotificationEventType.EmergencyAnnouncement,
+                    Language = request.Language
+                };
+
+                var result = await SendAsync(notificationRequest, cancellationToken);
+
+                if (result.Succeeded)
+                {
+                    successCount++;
+                }
+                else
+                {
+                    failureCount++;
+                    if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+                    {
+                        errorMessages.Add(
+                            $"{RecipientMasking.Mask(recipient)}: {result.ErrorMessage}");
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                failureCount++;
+                errorMessages.Add(
+                    $"{RecipientMasking.Mask(recipient)}: {exception.Message}");
+                _logger.LogError(
+                    exception,
+                    "Failed to send emergency announcement to {Recipient}, correlation {CorrelationId}",
+                    RecipientMasking.Mask(recipient),
+                    correlationId);
+            }
+        }
+
+        var allSucceeded = failureCount == 0;
+
+        _logger.LogInformation(
+            "Emergency announcement broadcast completed: {Successful}/{Total} recipients notified, " +
+            "{Failed} failed, correlation {CorrelationId}",
+            successCount,
+            recipients.Count,
+            failureCount,
+            correlationId);
+
+        return new EmergencyAnnouncementBroadcastResult(
+            allSucceeded,
+            recipients.Count,
+            successCount,
+            failureCount,
+            errorMessages.ToArray(),
+            correlationId);
+    }
+
+    private async Task<IReadOnlyList<string>> GetEmergencyAnnouncementRecipientsAsync(
+        string targetAudience,
+        CancellationToken cancellationToken)
+    {
+        if (_userRepository is null)
+        {
+            _logger.LogWarning(
+                "Emergency announcement recipient lookup unavailable: no user repository configured");
+            return Array.Empty<string>();
+        }
+
+        var normalizedAudience = targetAudience.Trim().ToLowerInvariant();
+
+        try
+        {
+            var users = await _userRepository.GetAllAsync(cancellationToken);
+            var activeUsers = users
+                .Where(u => u.AccountStatus == AccountStatus.Active)
+                .ToList();
+
+            if (activeUsers.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var recipients = normalizedAudience switch
+            {
+                "all" => activeUsers
+                    .Select(u => u.Email)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+
+                "admin" => activeUsers
+                    .Where(u => u.Role?.Name == RoleNames.Admin)
+                    .Select(u => u.Email)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+
+                "coordinator" => activeUsers
+                    .Where(u => u.Role?.Name == RoleNames.Coordinator ||
+                               u.Role?.Name == RoleNames.CaseManager ||
+                               u.Role?.Name == RoleNames.ResourceManager ||
+                               u.Role?.Name == RoleNames.VolunteerCoordinator ||
+                               u.Role?.Name == RoleNames.DonorOfficer ||
+                               u.Role?.Name == RoleNames.PartnerOfficer)
+                    .Select(u => u.Email)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+
+                "citizen" => activeUsers
+                    .Where(u => u.Role?.Name == RoleNames.Citizen)
+                    .Select(u => u.Email)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+
+                "volunteer" => activeUsers
+                    .Where(u => u.Role?.Name == RoleNames.Volunteer)
+                    .Select(u => u.Email)
+                    .Where(e => !string.IsNullOrWhiteSpace(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+
+                _ => Array.Empty<string>()
+            };
+
+            return recipients;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Error retrieving recipients for emergency announcement audience: {Audience}",
+                normalizedAudience);
+            return Array.Empty<string>();
+        }
+    }
 
     private static string? GetValidationError(object request)
     {

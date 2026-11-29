@@ -91,6 +91,50 @@ namespace HumanitarianAidPlatform.Api.Controllers
             return DeliveryResult(result);
         }
 
+        [HttpPost("emergency")]
+        [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.Coordinator}")]
+        [ProducesResponseType(typeof(EmergencyAnnouncementBroadcastResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(EmergencyAnnouncementBroadcastResult), StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(EmergencyAnnouncementBroadcastResult), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(typeof(EmergencyAnnouncementBroadcastResult), StatusCodes.Status503ServiceUnavailable)]
+        public async Task<ActionResult<EmergencyAnnouncementBroadcastResult>> SendEmergencyAnnouncement(
+            [FromBody] EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            var result = await _notificationService.SendEmergencyAnnouncementAsync(
+                request,
+                cancellationToken);
+
+            // Return 200 OK if all deliveries succeeded
+            if (result.AllSucceeded && result.TotalRecipients > 0)
+            {
+                return Ok(result);
+            }
+
+            // Return 202 Accepted if some succeeded (partial success in Sandbox mode)
+            if (result.SuccessfulDeliveries > 0)
+            {
+                return Accepted(result);
+            }
+
+            // Return 400 BadRequest if validation failed
+            if (result.TotalRecipients == 0)
+            {
+                return BadRequest(result);
+            }
+
+            // Return 503 Service Unavailable if all failed
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, result);
+        }
+
         private ActionResult<NotificationDeliveryResult> DeliveryResult(
             NotificationDeliveryResult result)
         {
