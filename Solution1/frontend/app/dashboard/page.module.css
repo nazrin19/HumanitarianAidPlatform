@@ -11,7 +11,7 @@
   background: var(--page-bg);
   color: var(--ink);
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antial
+  -webkit-font-smoothing: antialiased;
   font-size: 14px;
 }
 
@@ -106,13 +106,13 @@
 
 .search {
   display: flex;
-  width: 330px;
+  width: 100%;
+  max-width: 330px;
   min-width: 160px;
   height: 40px;
-  flex: 0 1 330px;
+  flex: 1 1 330px;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -147,6 +147,7 @@
   width: 40px;
   height: 40px;
   flex: none;
+  flex-shrink: 0;
   place-items: center;
   border-radius: 50%;
 }
@@ -210,6 +211,7 @@
 
 .role {
   flex: none;
+  flex-shrink: 0;
   padding: 7px 14px;
   border-radius: 999px;
   background: #12294a;
@@ -221,6 +223,9 @@
 
 .notificationControl {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .notificationPopover {
@@ -1008,7 +1013,8 @@
 }
 
 .notificationForm input,
-.notificationForm select {
+.notificationForm select,
+.notificationForm textarea {
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
@@ -1029,6 +1035,7 @@
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .button:hover {
@@ -1336,6 +1343,11 @@
 .logPending {
   background: #ffebcb;
   color: #b45309;
+}
+
+.logWarning {
+  background: #fff3cd;
+  color: #856404;
 }
 
 .logFailed {

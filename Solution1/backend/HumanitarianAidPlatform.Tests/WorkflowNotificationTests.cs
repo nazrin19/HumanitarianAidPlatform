@@ -331,6 +331,23 @@ public sealed class WorkflowNotificationTests
             return GetResultOrThrow(request.Channel);
         }
 
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (ThrowOnSend)
+            {
+                throw new InvalidOperationException("Notification provider unavailable.");
+            }
+
+            return Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                true,
+                10,
+                10,
+                0,
+                Guid.NewGuid()));
+        }
+
         private Task<NotificationDeliveryResult> GetResultOrThrow(
             NotificationChannel channel)
         {

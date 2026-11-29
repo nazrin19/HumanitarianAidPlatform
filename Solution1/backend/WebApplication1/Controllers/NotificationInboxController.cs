@@ -28,16 +28,24 @@ public sealed class NotificationInboxController : ControllerBase
         [FromQuery] int limit = 30,
         CancellationToken cancellationToken = default)
     {
-        var recipient = GetRecipient();
-        if (recipient is null)
+        try
         {
-            return Forbid();
-        }
+            var recipient = GetRecipient();
+            if (recipient is null)
+            {
+                return Forbid();
+            }
 
-        return Ok(await _notificationService.GetInboxAsync(
-            recipient,
-            limit,
-            cancellationToken));
+            return Ok(await _notificationService.GetInboxAsync(
+                recipient,
+                limit,
+                cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return empty result gracefully
+            return Ok(Array.Empty<InAppNotificationItem>());
+        }
     }
 
     /// <summary>Marks all notifications addressed to the signed-in user as read.</summary>
@@ -49,16 +57,24 @@ public sealed class NotificationInboxController : ControllerBase
     public async Task<ActionResult<MarkNotificationsReadResponse>> MarkAllAsRead(
         CancellationToken cancellationToken)
     {
-        var recipient = GetRecipient();
-        if (recipient is null)
+        try
         {
-            return Forbid();
-        }
+            var recipient = GetRecipient();
+            if (recipient is null)
+            {
+                return Forbid();
+            }
 
-        var updatedCount = await _notificationService.MarkAllAsReadAsync(
-            recipient,
-            cancellationToken);
-        return Ok(new MarkNotificationsReadResponse(updatedCount));
+            var updatedCount = await _notificationService.MarkAllAsReadAsync(
+                recipient,
+                cancellationToken);
+            return Ok(new MarkNotificationsReadResponse(updatedCount));
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return 0 gracefully
+            return Ok(new MarkNotificationsReadResponse(0));
+        }
     }
 
     /// <summary>Marks one notification addressed to the signed-in user as read.</summary>
@@ -71,17 +87,25 @@ public sealed class NotificationInboxController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var recipient = GetRecipient();
-        if (recipient is null)
+        try
         {
-            return Forbid();
-        }
+            var recipient = GetRecipient();
+            if (recipient is null)
+            {
+                return Forbid();
+            }
 
-        var updated = await _notificationService.MarkAsReadAsync(
-            id,
-            recipient,
-            cancellationToken);
-        return updated ? NoContent() : NotFound();
+            var updated = await _notificationService.MarkAsReadAsync(
+                id,
+                recipient,
+                cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (OperationCanceledException)
+        {
+            // Client cancelled the request; return 404 gracefully
+            return NotFound();
+        }
     }
 
     private string? GetRecipient()

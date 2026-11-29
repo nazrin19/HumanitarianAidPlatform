@@ -35,4 +35,8 @@ public interface INotificationService
     Task<NotificationDeliveryResult> SendAllocationAssignmentAsync(
         AllocationAssignmentNotificationRequest request,
         CancellationToken cancellationToken);
+
+    Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+        EmergencyAnnouncementRequest request,
+        CancellationToken cancellationToken);
 }

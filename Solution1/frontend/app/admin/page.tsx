@@ -11,6 +11,7 @@ import {
   useSessionRole,
   useSessionToken,
 } from "../lib/auth-session";
+import { useNotifications } from "../components/useNotifications";
 import styles from "./page.module.css";
 
 type PendingApplication = {
@@ -126,6 +127,10 @@ export default function AdminPage() {
   const router = useRouter();
   const token = useSessionToken();
   const accountRole = useSessionRole();
+  const { notificationBell, notificationHistory } = useNotifications(
+    accountRole,
+    accountRole === "Admin" && !!token && token !== AUTH_SESSION_LOADING,
+  );
 
   const [applications, setApplications] = useState<PendingApplication[]>([]);
   const [createdStaff, setCreatedStaff] = useState<PendingApplication[]>([]);
@@ -451,6 +456,10 @@ export default function AdminPage() {
             Create Staff
           </a>
 
+          <a href="#notification-history" onClick={() => setMobileMenuOpen(false)}>
+            Notifications
+          </a>
+
           <Link
             href="/dashboard/donors"
             onClick={() => setMobileMenuOpen(false)}
@@ -503,6 +512,7 @@ export default function AdminPage() {
           </div>
 
           <div className={styles.topbarRight}>
+            {notificationBell}
             <span className={styles.statusDot} />
             Administrator access
           </div>
@@ -545,6 +555,10 @@ export default function AdminPage() {
               {notice}
             </p>
           )}
+
+          <div className={styles.notificationSection}>
+            {notificationHistory}
+          </div>
 
           {/* STATISTICS */}
           <section

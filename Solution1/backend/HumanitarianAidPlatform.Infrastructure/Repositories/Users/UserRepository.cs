@@ -91,4 +91,13 @@ public class UserRepository : IUserRepository
         _db.Users.Update(user);
         await _db.SaveChangesAsync(cancellationToken);
     }
+
+    public Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken) =>
+        _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .Include(u => u.VolunteerProfile)
+            .Include(u => u.DonorProfile)
+            .ToListAsync(cancellationToken)
+            .ContinueWith(t => (IReadOnlyList<User>)t.Result.AsReadOnly(), cancellationToken);
 }

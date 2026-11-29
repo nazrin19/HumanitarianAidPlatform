@@ -149,5 +149,15 @@ public sealed class MappingAndInboxTests
 
         public Task<NotificationDeliveryResult> SendAllocationAssignmentAsync(AllocationAssignmentNotificationRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<EmergencyAnnouncementBroadcastResult> SendEmergencyAnnouncementAsync(
+            EmergencyAnnouncementRequest request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new EmergencyAnnouncementBroadcastResult(
+                true,
+                1,
+                1,
+                0,
+                Guid.NewGuid()));
     }
 }

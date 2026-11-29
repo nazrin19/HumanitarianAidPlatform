@@ -1,5 +1,11 @@
 
 .page {
+  --ink: #12203a;
+  --muted: #667085;
+  --line: #e6eaef;
+  --green: #1b6b47;
+  --green-dark: #145437;
+  --mint: #e3f1ea;
   min-height: 100vh;
   background: #f7f8f5;
   color: #18352e;
@@ -274,6 +280,10 @@
   max-width: 1500px;
   margin: 0 auto;
   padding: 30px 34px 45px;
+}
+
+.notificationSection {
+  margin-bottom: 24px;
 }
 
 /* PAGE HEADING */

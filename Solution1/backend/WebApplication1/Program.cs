@@ -170,12 +170,36 @@ builder.Services.AddOptions<NominatimOptions>()
             Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var baseUri) &&
             baseUri.Scheme == Uri.UriSchemeHttps &&
             !string.IsNullOrWhiteSpace(options.UserAgent) &&
-            options.UserAgent.Contains('@') &&
+            IsValidContactUserAgent(options.UserAgent) &&
             options.TimeoutSeconds is >= 1 and <= 120 &&
             options.MaximumCandidates is >= 2 and <= 10 &&
             options.MaximumRetries is >= 0 and <= 2,
-        "Nominatim configuration requires an HTTPS base URL, a contact-bearing User-Agent, a 1-120 second timeout, 2-10 candidates, and 0-2 retries.")
+        "Nominatim configuration requires an HTTPS base URL, a valid contact-bearing User-Agent (not a placeholder), a 1-120 second timeout, 2-10 candidates, and 0-2 retries.")
     .ValidateOnStart();
+
+static bool IsValidContactUserAgent(string userAgent)
+{
+    if (!userAgent.Contains('@', StringComparison.Ordinal))
+    {
+        return false;
+    }
+
+    var emailPart = userAgent.Split('@', 2)[1];
+    var domain = emailPart.Split(' ', ')', '>')[0];
+
+    if (domain.Equals("example.org", StringComparison.OrdinalIgnoreCase) ||
+        domain.Equals("example.com", StringComparison.OrdinalIgnoreCase) ||
+        domain.Equals("example.net", StringComparison.OrdinalIgnoreCase) ||
+        domain.StartsWith("replace-", StringComparison.OrdinalIgnoreCase) ||
+        domain.StartsWith("test@", StringComparison.OrdinalIgnoreCase) ||
+        domain.StartsWith("dummy@", StringComparison.OrdinalIgnoreCase) ||
+        domain.StartsWith("placeholder@", StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+
+    return true;
+}
 
 // HttpClientFactory logs request URIs, which contain user-entered location text.
 builder.Logging.AddFilter(
@@ -193,7 +217,7 @@ builder.Services.AddHttpClient<IGeocodingService, MappingClient>(
                 ? options.BaseUrl
                 : $"{options.BaseUrl}/",
             UriKind.Absolute);
-        client.Timeout = Timeout.InfiniteTimeSpan;
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
     });
 
@@ -205,7 +229,23 @@ builder.Services.AddHttpClient<ISmsSender, SmsSender>(client =>
     client.Timeout = Timeout.InfiniteTimeSpan;
 });
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
-builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<INotificationService>(provider =>
+{
+    var emailSender = provider.GetRequiredService<IEmailSender>();
+    var smsSender = provider.GetRequiredService<ISmsSender>();
+    var deduplicator = provider.GetRequiredService<NotificationDeliveryDeduplicator>();
+    var notificationRepository = provider.GetRequiredService<INotificationRepository>();
+    var userRepository = provider.GetRequiredService<IUserRepository>();
+    var logger = provider.GetRequiredService<ILogger<NotificationService>>();
+
+    return new NotificationService(
+        emailSender,
+        smsSender,
+        deduplicator,
+        notificationRepository,
+        userRepository,
+        logger);
+});
 builder.Services.AddScoped<IMappingService, MappingService>();
 
 var app = builder.Build();
