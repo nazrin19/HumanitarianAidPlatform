@@ -18,5 +18,7 @@ namespace HumanitarianAidPlatform.Domain.Entities.Volunteers
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public List<VolunteerTask> Tasks { get; set; } = new();
+        public ICollection<VolunteerRequestApplication> Applications
+        { get; set; } = new List<VolunteerRequestApplication>();
     }
 }

@@ -22,6 +22,13 @@ public class VolunteerRepository : IVolunteerRepository
 
     public async Task<Volunteer?> GetByIdAsync(Guid id) =>
         await _db.Volunteers.FirstOrDefaultAsync(v => v.Id == id);
+    public async Task<Volunteer?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken)
+{
+    return await _db.Volunteers
+        .FirstOrDefaultAsync(
+            v => v.UserId == userId,
+            cancellationToken);
+}
 
     public async Task<Volunteer?> GetByUserIdAsync(Guid userId) =>
         await _db.Volunteers.AsNoTracking().FirstOrDefaultAsync(v => v.UserId == userId);

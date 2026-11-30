@@ -646,6 +646,50 @@ namespace HumanitarianAidPlatform.Infrastructure.Migrations
                     b.ToTable("Volunteers");
                 });
 
+            modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Volunteers.VolunteerRequestApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AppliedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("AssignedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("AssistanceRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsAssigned")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("VolunteerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssistanceRequestId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("VolunteerId", "AssistanceRequestId")
+                        .IsUnique();
+
+                    b.ToTable("VolunteerRequestApplications");
+                });
+
             modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Volunteers.VolunteerTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -781,6 +825,25 @@ namespace HumanitarianAidPlatform.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Volunteers.VolunteerRequestApplication", b =>
+                {
+                    b.HasOne("HumanitarianAidPlatform.Domain.Entities.Requests.AssistanceRequest", "AssistanceRequest")
+                        .WithMany("VolunteerApplications")
+                        .HasForeignKey("AssistanceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HumanitarianAidPlatform.Domain.Entities.Volunteers.Volunteer", "Volunteer")
+                        .WithMany("Applications")
+                        .HasForeignKey("VolunteerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AssistanceRequest");
+
+                    b.Navigation("Volunteer");
+                });
+
             modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Volunteers.VolunteerTask", b =>
                 {
                     b.HasOne("HumanitarianAidPlatform.Domain.Entities.Volunteers.Volunteer", "Volunteer")
@@ -804,6 +867,8 @@ namespace HumanitarianAidPlatform.Infrastructure.Migrations
             modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Requests.AssistanceRequest", b =>
                 {
                     b.Navigation("StatusHistory");
+
+                    b.Navigation("VolunteerApplications");
                 });
 
             modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Users.User", b =>
@@ -815,6 +880,8 @@ namespace HumanitarianAidPlatform.Infrastructure.Migrations
 
             modelBuilder.Entity("HumanitarianAidPlatform.Domain.Entities.Volunteers.Volunteer", b =>
                 {
+                    b.Navigation("Applications");
+
                     b.Navigation("Tasks");
                 });
 #pragma warning restore 612, 618

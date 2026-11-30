@@ -124,6 +124,16 @@ public class RequestRepository : IRequestRepository
         RequestListQuery query) =>
         GetPagedAsync(_db.AssistanceRequests, query);
 
+    public async Task<IReadOnlyList<AssistanceRequest>>
+    GetAvailableForVolunteersAsync()
+{
+    return await _db.AssistanceRequests
+        .AsNoTracking()
+        .Where(r => r.Status == RequestStatus.Approved)
+        .OrderByDescending(r => r.CreatedAt)
+        .ToListAsync();
+}
+
     private async Task<PagedResult<RequestListItemDto>> GetPagedAsync(
         IQueryable<AssistanceRequest> source,
         RequestListQuery query)

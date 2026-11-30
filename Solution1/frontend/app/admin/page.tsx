@@ -422,66 +422,69 @@ export default function AdminPage() {
         <p className={styles.navLabel}>ADMINISTRATION</p>
 
         <nav className={styles.sideNav} aria-label="Admin navigation">
-          <a
-            className={styles.activeNav}
-            href="#top"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <span>⌂</span>
-            Overview
-          </a>
+  <a
+    className={styles.activeNav}
+    href="#top"
+    onClick={() => setMobileMenuOpen(false)}
+  >
+    <span>⌂</span>
+    Overview
+  </a>
 
-          <a
-            href="#applications"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <span>✓</span>
-            Applications
+  <a
+    href="#applications"
+    onClick={() => setMobileMenuOpen(false)}
+  >
+    <span>✓</span>
+    Applications
+    {applications.length > 0 && <b>{applications.length}</b>}
+  </a>
 
-            {applications.length > 0 && (
-              <b>{applications.length}</b>
-            )}
-          </a>
+  <a
+    href="#staff"
+    onClick={() => setMobileMenuOpen(false)}
+  >
+    <span>♙</span>
+    Create Staff
+  </a>
 
-          <a
-            href="#staff"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <span>♙</span>
-            Create Staff
-          </a>
+  <Link
+    href="/dashboard/donors"
+    onClick={() => setMobileMenuOpen(false)}
+  >
+    Donor management
+  </Link>
 
-          <Link
-            href="/dashboard/donors"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            Donor management
-          </Link>
-          <Link
-            href="/dashboard/volunteers"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            Volunteer management
-          </Link>
-        </nav>
+  <Link
+    href="/dashboard/volunteers"
+    onClick={() => setMobileMenuOpen(false)}
+  >
+    Volunteer management
+  </Link>
 
-        <div className={styles.sidebarFooter}>
-          <span className={styles.avatar}>SA</span>
+  <Link href="/" onClick={() => setMobileMenuOpen(false)}>
+    <span>⌂</span>
+    Home
+  </Link>
+</nav>
 
-          <div>
-            <strong>System Admin</strong>
-            <small>Administrator</small>
-          </div>
+<div className={styles.sidebarFooter}>
+  <span className={styles.avatar}>SA</span>
 
-          <button
-            className={styles.logoutButton}
-            type="button"
-            onClick={signOut}
-          >
-            ↗ Sign out
-          </button>
-        </div>
-      </aside>
+  <div>
+    <strong>System Admin</strong>
+    <small>Administrator</small>
+  </div>
+
+  <button
+    className={styles.logoutButton}
+    type="button"
+    onClick={signOut}
+  >
+    ↗ Sign out
+  </button>
+</div>
+</aside>
 
       {/* MAIN CONTENT */}
       <main className={styles.main} id="top">

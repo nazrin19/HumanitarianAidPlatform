@@ -60,6 +60,7 @@ public class AppDbContext : DbContext
     public DbSet<Volunteer> Volunteers => Set<Volunteer>();
 
     public DbSet<VolunteerTask> VolunteerTasks => Set<VolunteerTask>();
+    public DbSet<VolunteerRequestApplication> VolunteerRequestApplications => Set<VolunteerRequestApplication>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -328,6 +329,32 @@ public class AppDbContext : DbContext
             t.HasOne(x => x.Volunteer).WithMany(x => x.Tasks)
                 .HasForeignKey(x => x.VolunteerId).OnDelete(DeleteBehavior.SetNull);
         });
+
+        modelBuilder.Entity<VolunteerRequestApplication>(a =>
+{
+    a.Property(x => x.Status)
+        .HasMaxLength(20)
+        .IsRequired();
+
+    // Prevent the same volunteer applying twice to one request.
+    a.HasIndex(x => new
+    {
+        x.VolunteerId,
+        x.AssistanceRequestId
+    }).IsUnique();
+
+    a.HasIndex(x => x.Status);
+
+    a.HasOne(x => x.Volunteer)
+        .WithMany(x => x.Applications)
+        .HasForeignKey(x => x.VolunteerId)
+        .OnDelete(DeleteBehavior.Restrict);
+
+    a.HasOne(x => x.AssistanceRequest)
+        .WithMany(x => x.VolunteerApplications)
+        .HasForeignKey(x => x.AssistanceRequestId)
+        .OnDelete(DeleteBehavior.Restrict);
+});
     }
 
     private static string ConvertNotificationChannelToDatabase(NotificationChannel channel)

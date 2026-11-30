@@ -159,6 +159,10 @@ builder.Services.AddScoped<IDonationService, DonationService>();
 builder.Services.AddScoped<IVolunteerTaskRepository, VolunteerTaskRepository>();
 builder.Services.AddScoped<IVolunteerTaskService, VolunteerTaskService>();
 builder.Services.AddScoped<IUserViewService, UserViewService>();
+builder.Services.AddScoped<IVolunteerDashboardService, VolunteerDashboardService>();
+builder.Services.AddScoped<IVolunteerRequestApplicationService, VolunteerRequestApplicationService>();
+builder.Services.AddScoped<IVolunteerRequestApplicationRepository, VolunteerRequestApplicationRepository>();
+
 
 // Nominatim provider configuration and typed HTTP client
 builder.Services.AddOptions<NominatimOptions>()

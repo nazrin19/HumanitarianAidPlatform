@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-
+using HumanitarianAidPlatform.Domain.Entities.Volunteers;
 namespace HumanitarianAidPlatform.Domain.Entities.Requests;
 
 public class AssistanceRequest
@@ -17,4 +17,6 @@ public class AssistanceRequest
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<RequestStatusHistory> StatusHistory { get; set; } = new List<RequestStatusHistory>();
+
+    public ICollection<VolunteerRequestApplication> VolunteerApplications { get; set; } = new List<VolunteerRequestApplication>();
 }

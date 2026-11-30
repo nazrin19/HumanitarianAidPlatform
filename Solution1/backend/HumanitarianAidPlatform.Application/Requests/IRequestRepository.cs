@@ -21,4 +21,5 @@ public interface IRequestRepository
         RequestListQuery query);
     Task<PagedResult<RequestListItemDto>> GetForStaffAsync(
         RequestListQuery query);
+    Task<IReadOnlyList<AssistanceRequest>> GetAvailableForVolunteersAsync();
 }
